@@ -22,11 +22,6 @@ import {
   CodeAssistServer,
   DEFAULT_GEMINI_FLASH_LITE_MODEL,
   DEFAULT_GEMINI_FLASH_MODEL,
-  DEFAULT_GEMINI_MODEL,
-  DEFAULT_GEMINI_MODEL_AUTO,
-  GEMINI_MODEL_ALIAS_FLASH,
-  GEMINI_MODEL_ALIAS_FLASH_LITE,
-  GEMINI_MODEL_ALIAS_PRO,
   LATEST_GEMINI_FLASH_LITE_MODEL,
   LATEST_GEMINI_FLASH_MODEL,
   PREVIEW_GEMINI_3_1_MODEL,
@@ -113,14 +108,8 @@ const OAUTH_SCOPE = [
 const DEFAULT_PROMPT_API_MODEL =
   process.env['A2A_CONSOLE_DEFAULT_MODEL'] ||
   process.env['GEMINI_PROMPT_API_DEFAULT_MODEL'] ||
-  DEFAULT_GEMINI_MODEL_AUTO;
+  LATEST_GEMINI_FLASH_MODEL;
 const PROMPT_API_MODEL_OPTIONS = [
-  {
-    id: DEFAULT_GEMINI_MODEL_AUTO,
-    label: getDisplayString(DEFAULT_GEMINI_MODEL_AUTO),
-    kind: 'auto',
-    isPreview: false,
-  },
   {
     id: PREVIEW_GEMINI_MODEL_AUTO,
     label: getDisplayString(PREVIEW_GEMINI_MODEL_AUTO),
@@ -140,9 +129,15 @@ const PROMPT_API_MODEL_OPTIONS = [
     isPreview: false,
   },
   {
-    id: DEFAULT_GEMINI_MODEL,
-    label: getDisplayString(DEFAULT_GEMINI_MODEL),
-    kind: 'pro',
+    id: 'gemini-4-neon',
+    label: 'Gemini 4 Neon',
+    kind: 'flash',
+    isPreview: false,
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    kind: 'flash',
     isPreview: false,
   },
   {
@@ -156,12 +151,6 @@ const PROMPT_API_MODEL_OPTIONS = [
     label: getDisplayString(PREVIEW_GEMINI_3_1_MODEL),
     kind: 'pro',
     isPreview: true,
-  },
-  {
-    id: 'gemini-2.5-flash',
-    label: getDisplayString('gemini-2.5-flash'),
-    kind: 'flash',
-    isPreview: false,
   },
   {
     id: DEFAULT_GEMINI_FLASH_MODEL,
@@ -188,23 +177,11 @@ const PROMPT_API_MODEL_OPTIONS = [
     isPreview: false,
   },
 ] as const;
-const PROMPT_API_MODEL_ALIASES = [
-  {
-    id: GEMINI_MODEL_ALIAS_PRO,
-    label: 'Pro',
-    targetId: PREVIEW_GEMINI_3_1_MODEL,
-  },
-  {
-    id: GEMINI_MODEL_ALIAS_FLASH,
-    label: 'Flash',
-    targetId: DEFAULT_GEMINI_FLASH_MODEL,
-  },
-  {
-    id: GEMINI_MODEL_ALIAS_FLASH_LITE,
-    label: 'Flash Lite',
-    targetId: DEFAULT_GEMINI_FLASH_LITE_MODEL,
-  },
-] as const;
+const PROMPT_API_MODEL_ALIASES: ReadonlyArray<{
+  id: string;
+  label: string;
+  targetId: string;
+}> = [];
 
 type PromptCredentialLoginRequestBody = {
   credentialId?: unknown;
@@ -3122,7 +3099,7 @@ export function createPromptApiRouter(
   const TEST_TIMEOUT_MS = 15_000;
   const CODE_ASSIST_BASE_URL = 'https://cloudcode-pa.googleapis.com';
   const TEST_API_PATH = '/v1internal:generateContent';
-  const TEST_MODEL = 'gemini-2.5-flash';
+  const TEST_MODEL = DEFAULT_PROMPT_API_MODEL;
   type ProbeMode = 'auth' | 'message';
   const handleCredentialProbe = async (
     req: Request,

@@ -7,8 +7,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   estimateVertexCost,
-  isArgonPromoActive,
-  isCarbonPromoActive,
   resolveVertexPricingModel,
   VERTEX_TEXT_MODELS_PRICING,
 } from './vertexPricing.js';
@@ -17,11 +15,9 @@ import type { UsageInfo } from './adapters/types.js';
 describe('Vertex AI Pricing & Cost Estimation', () => {
   describe('resolveVertexPricingModel', () => {
     it('resolves model aliases correctly', () => {
-      expect(resolveVertexPricingModel('auto')).toBe('gemini-2.5-pro');
-      expect(resolveVertexPricingModel('pro')).toBe('gemini-2.5-pro');
-      expect(resolveVertexPricingModel('flash')).toBe('gemini-2.5-flash');
-      expect(resolveVertexPricingModel('flash-lite')).toBe(
-        'gemini-3.1-flash-lite',
+      expect(resolveVertexPricingModel('auto')).toBe('gemini-3.8-flash');
+      expect(resolveVertexPricingModel('auto-gemini-3')).toBe(
+        'gemini-3-pro-preview',
       );
       expect(resolveVertexPricingModel('gemini-3.1-pro')).toBe(
         'gemini-3.1-pro-preview',
@@ -38,12 +34,20 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       expect(resolveVertexPricingModel('gemini-4-argon-cyber')).toBe(
         'gemini-4-argon-cyber-permissive',
       );
+      expect(resolveVertexPricingModel('neon')).toBe('gemini-4-neon');
+      expect(resolveVertexPricingModel('gemini-4-neon-cyber')).toBe(
+        'gemini-4-neon-cyber-permissive',
+      );
+      expect(resolveVertexPricingModel('hydrogen')).toBe('gemini-4-hydrogen');
+      expect(resolveVertexPricingModel('gemini-4-hydrogen-cyber')).toBe(
+        'gemini-4-hydrogen-cyber-permissive',
+      );
     });
 
     it('strips "models/" prefix and trims whitespace', () => {
-      expect(resolveVertexPricingModel('  models/gemini-2.5-pro  ')).toBe(
-        'gemini-2.5-pro',
-      );
+      expect(
+        resolveVertexPricingModel('  models/gemini-3.1-pro-preview  '),
+      ).toBe('gemini-3.1-pro-preview');
       expect(resolveVertexPricingModel('models/gemini-3.5-flash')).toBe(
         'gemini-3.5-flash',
       );
@@ -53,23 +57,29 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       expect(resolveVertexPricingModel('models/gemini-4-argon')).toBe(
         'gemini-4-argon',
       );
+      expect(resolveVertexPricingModel('models/gemini-4-neon')).toBe(
+        'gemini-4-neon',
+      );
+      expect(resolveVertexPricingModel('models/gemini-4-hydrogen')).toBe(
+        'gemini-4-hydrogen',
+      );
     });
 
     it('matches versioned model names', () => {
-      expect(resolveVertexPricingModel('gemini-2.5-pro-001')).toBe(
-        'gemini-2.5-pro',
+      expect(resolveVertexPricingModel('gemini-3.8-flash-001')).toBe(
+        'gemini-3.8-flash',
       );
       expect(resolveVertexPricingModel('gemini-1.5-pro-preview-0409')).toBe(
         'gemini-1.5-pro',
       );
-      expect(resolveVertexPricingModel('gemini-2.5-flash-preview-02-05')).toBe(
-        'gemini-2.5-flash',
+      expect(resolveVertexPricingModel('gemini-3.5-flash-preview-02-05')).toBe(
+        'gemini-3.5-flash',
       );
     });
 
-    it('falls back to gemini-2.5-pro for unknown models', () => {
+    it('falls back to gemini-3.8-flash for unknown models', () => {
       expect(resolveVertexPricingModel('unknown-model-xyz')).toBe(
-        'gemini-2.5-pro',
+        'gemini-3.8-flash',
       );
     });
   });
@@ -83,18 +93,22 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         totalTokens: 2000,
       };
 
-      const result = estimateVertexCost('gemini-2.5-pro', usage, 'standard');
+      const result = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usage,
+        'standard',
+      );
 
       expect(result.outputTokens).toBe(500);
       expect(result.thoughtTokens).toBe(1500);
       expect(result.billableOutputTokens).toBe(2000);
 
-      // gemini-2.5-pro standard output rate is $10.00 / 1M
-      // 2000 / 1,000,000 * 10 = $0.02
-      expect(result.outputCostUsd).toBeCloseTo(0.02, 6);
+      // gemini-3.1-pro-preview standard output rate is $12.00 / 1M
+      // 2000 / 1,000,000 * 12 = $0.024
+      expect(result.outputCostUsd).toBeCloseTo(0.024, 6);
       expect(result.inputCostUsd).toBe(0);
       expect(result.cachedCostUsd).toBe(0);
-      expect(result.totalCostUsd).toBeCloseTo(0.02, 6);
+      expect(result.totalCostUsd).toBeCloseTo(0.024, 6);
     });
 
     it('handles requests with only output tokens (no thinking)', () => {
@@ -104,15 +118,15 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         totalTokens: 1000,
       };
 
-      const result = estimateVertexCost('gemini-2.5-flash', usage, 'standard');
+      const result = estimateVertexCost('gemini-3.5-flash', usage, 'standard');
 
       expect(result.outputTokens).toBe(1000);
       expect(result.thoughtTokens).toBe(0);
       expect(result.billableOutputTokens).toBe(1000);
 
-      // gemini-2.5-flash standard output rate is $2.50 / 1M
-      // 1000 / 1,000,000 * 2.5 = $0.0025
-      expect(result.outputCostUsd).toBeCloseTo(0.0025, 6);
+      // gemini-3.5-flash standard output rate is $9.00 / 1M
+      // 1000 / 1,000,000 * 9.0 = $0.009
+      expect(result.outputCostUsd).toBeCloseTo(0.009, 6);
     });
   });
 
@@ -125,17 +139,21 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         totalTokens: 10_000,
       };
 
-      const result = estimateVertexCost('gemini-2.5-pro', usage, 'standard');
+      const result = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usage,
+        'standard',
+      );
 
       expect(result.uncachedInputTokens).toBe(2000);
       expect(result.cachedTokens).toBe(8000);
 
-      // gemini-2.5-pro input is $1.25 / 1M, cached is $0.125 / 1M
-      // uncached cost: 2000 / 1M * 1.25 = 0.0025
-      // cached cost: 8000 / 1M * 0.125 = 0.001
-      expect(result.inputCostUsd).toBeCloseTo(0.0025, 6);
-      expect(result.cachedCostUsd).toBeCloseTo(0.001, 6);
-      expect(result.totalCostUsd).toBeCloseTo(0.0035, 6);
+      // gemini-3.1-pro-preview input is $2.00 / 1M, cached is $0.20 / 1M
+      // uncached cost: 2000 / 1M * 2.00 = 0.004
+      // cached cost: 8000 / 1M * 0.20 = 0.0016
+      expect(result.inputCostUsd).toBeCloseTo(0.004, 6);
+      expect(result.cachedCostUsd).toBeCloseTo(0.0016, 6);
+      expect(result.totalCostUsd).toBeCloseTo(0.0056, 6);
     });
 
     it('accurately breaks down hit, miss, and out costs for gemini-3.1-pro-preview', () => {
@@ -175,33 +193,45 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
     };
 
     it('calculates cost accurately with Standard tier', () => {
-      const result = estimateVertexCost('gemini-2.5-pro', usage, 'standard');
-      // input 100k * $1.25 = $0.125
-      // output (100k + 100k) = 200k * $10.0 = $2.00
-      // total = $2.125
-      expect(result.inputCostUsd).toBeCloseTo(0.125, 4);
-      expect(result.outputCostUsd).toBeCloseTo(2.0, 4);
-      expect(result.totalCostUsd).toBeCloseTo(2.125, 4);
+      const result = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usage,
+        'standard',
+      );
+      // input 100k * $2.00 = $0.20
+      // output (100k + 100k) = 200k * $12.00 = $2.40
+      // total = $2.60
+      expect(result.inputCostUsd).toBeCloseTo(0.2, 4);
+      expect(result.outputCostUsd).toBeCloseTo(2.4, 4);
+      expect(result.totalCostUsd).toBeCloseTo(2.6, 4);
     });
 
     it('calculates cost accurately with Flex tier (discounted)', () => {
-      const result = estimateVertexCost('gemini-2.5-pro', usage, 'flex');
-      // input 100k * $0.625 = $0.0625
-      // output 200k * $5.00 = $1.00
-      // total = $1.0625
-      expect(result.inputCostUsd).toBeCloseTo(0.0625, 4);
-      expect(result.outputCostUsd).toBeCloseTo(1.0, 4);
-      expect(result.totalCostUsd).toBeCloseTo(1.0625, 4);
+      const result = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usage,
+        'flex',
+      );
+      // input 100k * $1.00 = $0.10
+      // output 200k * $6.00 = $1.20
+      // total = $1.30
+      expect(result.inputCostUsd).toBeCloseTo(0.1, 4);
+      expect(result.outputCostUsd).toBeCloseTo(1.2, 4);
+      expect(result.totalCostUsd).toBeCloseTo(1.3, 4);
     });
 
     it('calculates cost accurately with Priority tier (surged)', () => {
-      const result = estimateVertexCost('gemini-2.5-pro', usage, 'priority');
-      // input 100k * $2.25 = $0.225
-      // output 200k * $18.00 = $3.60
-      // total = $3.825
-      expect(result.inputCostUsd).toBeCloseTo(0.225, 4);
-      expect(result.outputCostUsd).toBeCloseTo(3.6, 4);
-      expect(result.totalCostUsd).toBeCloseTo(3.825, 4);
+      const result = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usage,
+        'priority',
+      );
+      // input 100k * $3.60 = $0.36
+      // output 200k * $21.60 = $4.32
+      // total = $4.68
+      expect(result.inputCostUsd).toBeCloseTo(0.36, 4);
+      expect(result.outputCostUsd).toBeCloseTo(4.32, 4);
+      expect(result.totalCostUsd).toBeCloseTo(4.68, 4);
     });
   });
 
@@ -219,24 +249,28 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       };
 
       const under = estimateVertexCost(
-        'gemini-2.5-pro',
+        'gemini-3.1-pro-preview',
         usageUnder,
         'standard',
       );
-      const over = estimateVertexCost('gemini-2.5-pro', usageOver, 'standard');
+      const over = estimateVertexCost(
+        'gemini-3.1-pro-preview',
+        usageOver,
+        'standard',
+      );
 
-      // Under <= 200k: input $1.25/1M, output $10/1M
-      // 150k * 1.25/1M = 0.1875, 10k * 10/1M = 0.10 -> 0.2875
-      expect(under.totalCostUsd).toBeCloseTo(0.2875, 4);
+      // Under <= 200k: input $2.00/1M, output $12/1M
+      // 150k * 2.00/1M = 0.30, 10k * 12/1M = 0.12 -> 0.42
+      expect(under.totalCostUsd).toBeCloseTo(0.42, 4);
 
-      // Over > 200k: input $2.50/1M, output $15/1M
-      // 250k * 2.50/1M = 0.625, 10k * 15/1M = 0.15 -> 0.775
-      expect(over.totalCostUsd).toBeCloseTo(0.775, 4);
+      // Over > 200k: input $4.00/1M, output $18/1M
+      // 250k * 4.00/1M = 1.00, 10k * 18/1M = 0.18 -> 1.18
+      expect(over.totalCostUsd).toBeCloseTo(1.18, 4);
     });
   });
 
   describe('estimateVertexCost - Gemini 4 Argon', () => {
-    it('calculates cost for gemini-4-argon under promo pricing with thinking tokens', () => {
+    it('calculates cost for gemini-4-argon standard pricing with thinking tokens', () => {
       // 10,000 cached tokens, 40,000 uncached input tokens, 2,000 output + 3,000 thought tokens
       const usage: UsageInfo = {
         inputTokens: 50_000,
@@ -248,15 +282,15 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
 
       const result = estimateVertexCost('gemini-4-argon', usage, 'standard');
 
-      // Promo standard rate (through Nov 30, 2026):
-      // cached: 10,000 / 1M * 0.10 = $0.001
-      // uncached input: 40,000 / 1M * 2.0 = $0.080
-      // billable output: (2000 + 3000) / 1M * 10.0 = $0.050
-      // total: 0.001 + 0.080 + 0.050 = $0.131
-      expect(result.cachedCostUsd).toBeCloseTo(0.001, 6);
-      expect(result.inputCostUsd).toBeCloseTo(0.08, 6);
-      expect(result.outputCostUsd).toBeCloseTo(0.05, 6);
-      expect(result.totalCostUsd).toBeCloseTo(0.131, 6);
+      // Standard rate:
+      // cached: 10,000 / 1M * 0.20 = $0.002
+      // uncached input: 40,000 / 1M * 4.0 = $0.160
+      // billable output: (2000 + 3000) / 1M * 20.0 = $0.100
+      // total: 0.002 + 0.160 + 0.100 = $0.262
+      expect(result.cachedCostUsd).toBeCloseTo(0.002, 6);
+      expect(result.inputCostUsd).toBeCloseTo(0.16, 6);
+      expect(result.outputCostUsd).toBeCloseTo(0.1, 6);
+      expect(result.totalCostUsd).toBeCloseTo(0.262, 6);
     });
 
     it('calculates cost for gemini-4-argon under Flex tier (0.5x)', () => {
@@ -268,13 +302,13 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       };
 
       const result = estimateVertexCost('gemini-4-argon', usage, 'flex');
-      // promo flex: input $1.00, output $5.00
-      // inputCost: 100,000 / 1M * 1.00 = 0.10
-      // outputCost: 100,000 / 1M * 5.00 = 0.50
-      // total: 0.60
-      expect(result.inputCostUsd).toBeCloseTo(0.1, 6);
-      expect(result.outputCostUsd).toBeCloseTo(0.5, 6);
-      expect(result.totalCostUsd).toBeCloseTo(0.6, 6);
+      // flex: input $2.00, output $10.00
+      // inputCost: 100,000 / 1M * 2.00 = 0.20
+      // outputCost: 100,000 / 1M * 10.00 = 1.00
+      // total: 1.20
+      expect(result.inputCostUsd).toBeCloseTo(0.2, 6);
+      expect(result.outputCostUsd).toBeCloseTo(1.0, 6);
+      expect(result.totalCostUsd).toBeCloseTo(1.2, 6);
     });
 
     it('calculates cost for gemini-4-argon under Priority tier (1.8x)', () => {
@@ -286,16 +320,16 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       };
 
       const result = estimateVertexCost('gemini-4-argon', usage, 'priority');
-      // promo priority: input $3.60, output $18.00
-      // inputCost: 100,000 / 1M * 3.60 = 0.36
-      // outputCost: 100,000 / 1M * 18.00 = 1.80
-      // total: 2.16
-      expect(result.inputCostUsd).toBeCloseTo(0.36, 6);
-      expect(result.outputCostUsd).toBeCloseTo(1.8, 6);
-      expect(result.totalCostUsd).toBeCloseTo(2.16, 6);
+      // priority: input $7.20, output $36.00
+      // inputCost: 100,000 / 1M * 7.20 = 0.72
+      // outputCost: 100,000 / 1M * 36.00 = 3.60
+      // total: 4.32
+      expect(result.inputCostUsd).toBeCloseTo(0.72, 6);
+      expect(result.outputCostUsd).toBeCloseTo(3.6, 6);
+      expect(result.totalCostUsd).toBeCloseTo(4.32, 6);
     });
 
-    it('calculates cost for gemini-4-argon-cyber-permissive without promo discounts', () => {
+    it('calculates cost for gemini-4-argon-cyber-permissive', () => {
       const usage: UsageInfo = {
         inputTokens: 100_000,
         cachedReadTokens: 10_000,
@@ -309,27 +343,15 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         usage,
         'standard',
       );
-      // Cyber permissive standard: input $4.00, cached $0.20, output $20.00
-      // uncached input: 90,000 / 1M * 4.00 = 0.36
-      // cached input: 10,000 / 1M * 0.20 = 0.002
-      // output: 100,000 / 1M * 20.00 = 2.00
-      // total: 2.362
       expect(result.inputCostUsd).toBeCloseTo(0.36, 6);
       expect(result.cachedCostUsd).toBeCloseTo(0.002, 6);
       expect(result.outputCostUsd).toBeCloseTo(2.0, 6);
       expect(result.totalCostUsd).toBeCloseTo(2.362, 6);
     });
-
-    it('validates isArgonPromoActive date boundary', () => {
-      expect(isArgonPromoActive(new Date('2026-10-15T00:00:00Z'))).toBe(true);
-      expect(isArgonPromoActive(new Date('2026-11-30T23:59:59Z'))).toBe(true);
-      expect(isArgonPromoActive(new Date('2026-12-01T00:00:00Z'))).toBe(false);
-    });
   });
 
   describe('estimateVertexCost - Gemini 4 Carbon', () => {
-    it('calculates cost for gemini-4-carbon under promo pricing with thinking tokens', () => {
-      // 10,000 cached tokens, 40,000 uncached input tokens, 2,000 output + 3,000 thought tokens
+    it('calculates cost for gemini-4-carbon standard pricing with thinking tokens', () => {
       const usage: UsageInfo = {
         inputTokens: 50_000,
         cachedReadTokens: 10_000,
@@ -340,15 +362,10 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
 
       const result = estimateVertexCost('gemini-4-carbon', usage, 'standard');
 
-      // Promo standard rate (through Nov 30, 2026):
-      // cached: 10,000 / 1M * 0.10 = $0.001
-      // uncached input: 40,000 / 1M * 2.0 = $0.080
-      // billable output: (2000 + 3000) / 1M * 10.0 = $0.050
-      // total: 0.001 + 0.080 + 0.050 = $0.131
-      expect(result.cachedCostUsd).toBeCloseTo(0.001, 6);
-      expect(result.inputCostUsd).toBeCloseTo(0.08, 6);
-      expect(result.outputCostUsd).toBeCloseTo(0.05, 6);
-      expect(result.totalCostUsd).toBeCloseTo(0.131, 6);
+      expect(result.cachedCostUsd).toBeCloseTo(0.002, 6);
+      expect(result.inputCostUsd).toBeCloseTo(0.16, 6);
+      expect(result.outputCostUsd).toBeCloseTo(0.1, 6);
+      expect(result.totalCostUsd).toBeCloseTo(0.262, 6);
     });
 
     it('calculates cost for gemini-4-carbon under Flex tier (0.5x)', () => {
@@ -360,13 +377,9 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       };
 
       const result = estimateVertexCost('gemini-4-carbon', usage, 'flex');
-      // promo flex: input $1.00, output $5.00
-      // inputCost: 100,000 / 1M * 1.00 = 0.10
-      // outputCost: 100,000 / 1M * 5.00 = 0.50
-      // total: 0.60
-      expect(result.inputCostUsd).toBeCloseTo(0.1, 6);
-      expect(result.outputCostUsd).toBeCloseTo(0.5, 6);
-      expect(result.totalCostUsd).toBeCloseTo(0.6, 6);
+      expect(result.inputCostUsd).toBeCloseTo(0.2, 6);
+      expect(result.outputCostUsd).toBeCloseTo(1.0, 6);
+      expect(result.totalCostUsd).toBeCloseTo(1.2, 6);
     });
 
     it('calculates cost for gemini-4-carbon under Priority tier (1.8x)', () => {
@@ -378,16 +391,12 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
       };
 
       const result = estimateVertexCost('gemini-4-carbon', usage, 'priority');
-      // promo priority: input $3.60, output $18.00
-      // inputCost: 100,000 / 1M * 3.60 = 0.36
-      // outputCost: 100,000 / 1M * 18.00 = 1.80
-      // total: 2.16
-      expect(result.inputCostUsd).toBeCloseTo(0.36, 6);
-      expect(result.outputCostUsd).toBeCloseTo(1.8, 6);
-      expect(result.totalCostUsd).toBeCloseTo(2.16, 6);
+      expect(result.inputCostUsd).toBeCloseTo(0.72, 6);
+      expect(result.outputCostUsd).toBeCloseTo(3.6, 6);
+      expect(result.totalCostUsd).toBeCloseTo(4.32, 6);
     });
 
-    it('calculates cost for gemini-4-carbon-cyber-permissive without promo discounts', () => {
+    it('calculates cost for gemini-4-carbon-cyber-permissive', () => {
       const usage: UsageInfo = {
         inputTokens: 100_000,
         cachedReadTokens: 10_000,
@@ -401,21 +410,60 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         usage,
         'standard',
       );
-      // Cyber permissive standard: input $4.00, cached $0.20, output $20.00
-      // uncached input: 90,000 / 1M * 4.00 = 0.36
-      // cached input: 10,000 / 1M * 0.20 = 0.002
-      // output: 100,000 / 1M * 20.00 = 2.00
-      // total: 2.362
       expect(result.inputCostUsd).toBeCloseTo(0.36, 6);
       expect(result.cachedCostUsd).toBeCloseTo(0.002, 6);
       expect(result.outputCostUsd).toBeCloseTo(2.0, 6);
       expect(result.totalCostUsd).toBeCloseTo(2.362, 6);
     });
+  });
 
-    it('validates isCarbonPromoActive date boundary', () => {
-      expect(isCarbonPromoActive(new Date('2026-10-15T00:00:00Z'))).toBe(true);
-      expect(isCarbonPromoActive(new Date('2026-11-30T23:59:59Z'))).toBe(true);
-      expect(isCarbonPromoActive(new Date('2026-12-01T00:00:00Z'))).toBe(false);
+  describe('estimateVertexCost - Gemini 4 Neon & Hydrogen', () => {
+    it('calculates cost for gemini-4-neon across Standard, Flex, and Priority tiers', () => {
+      const usage: UsageInfo = {
+        inputTokens: 50_000,
+        cachedReadTokens: 10_000,
+        outputTokens: 2_000,
+        thoughtTokens: 3_000,
+        totalTokens: 55_000,
+      };
+
+      const std = estimateVertexCost('gemini-4-neon', usage, 'standard');
+      expect(std.cachedCostUsd).toBeCloseTo(0.0015, 6);
+      expect(std.inputCostUsd).toBeCloseTo(0.12, 6);
+      expect(std.outputCostUsd).toBeCloseTo(0.075, 6);
+      expect(std.totalCostUsd).toBeCloseTo(0.1965, 6);
+
+      const flex = estimateVertexCost('gemini-4-neon', usage, 'flex');
+      expect(flex.totalCostUsd).toBeCloseTo(0.09825, 6);
+
+      const priority = estimateVertexCost('gemini-4-neon', usage, 'priority');
+      expect(priority.totalCostUsd).toBeCloseTo(0.3537, 6);
+    });
+
+    it('calculates cost for gemini-4-hydrogen across Standard, Flex, and Priority tiers', () => {
+      const usage: UsageInfo = {
+        inputTokens: 50_000,
+        cachedReadTokens: 10_000,
+        outputTokens: 2_000,
+        thoughtTokens: 3_000,
+        totalTokens: 55_000,
+      };
+
+      const std = estimateVertexCost('gemini-4-hydrogen', usage, 'standard');
+      expect(std.cachedCostUsd).toBeCloseTo(0.00075, 6);
+      expect(std.inputCostUsd).toBeCloseTo(0.06, 6);
+      expect(std.outputCostUsd).toBeCloseTo(0.0375, 6);
+      expect(std.totalCostUsd).toBeCloseTo(0.09825, 6);
+
+      const flex = estimateVertexCost('gemini-4-hydrogen', usage, 'flex');
+      expect(flex.totalCostUsd).toBeCloseTo(0.049125, 6);
+
+      const priority = estimateVertexCost(
+        'gemini-4-hydrogen',
+        usage,
+        'priority',
+      );
+      expect(priority.totalCostUsd).toBeCloseTo(0.17685, 6);
     });
   });
 
@@ -426,6 +474,10 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         'gemini-4-carbon-cyber-permissive',
         'gemini-4-argon',
         'gemini-4-argon-cyber-permissive',
+        'gemini-4-neon',
+        'gemini-4-neon-cyber-permissive',
+        'gemini-4-hydrogen',
+        'gemini-4-hydrogen-cyber-permissive',
         'gemini-3.1-pro-preview',
         'gemini-3-pro-preview',
         'gemini-3.8-flash',
@@ -436,11 +488,6 @@ describe('Vertex AI Pricing & Cost Estimation', () => {
         'gemini-3-flash-preview',
         'gemini-3.5-flash-lite',
         'gemini-3.1-flash-lite',
-        'gemini-2.5-pro',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
-        'gemini-2.0-flash',
-        'gemini-2.0-flash-lite',
         'gemini-1.5-pro',
         'gemini-1.5-flash',
         'gemini-1.0-pro',

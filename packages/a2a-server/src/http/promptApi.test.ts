@@ -343,8 +343,8 @@ describe('Prompt API routes', () => {
     const modelsResponse = await request(app).get(PROMPT_API_MODELS_ROUTE);
     expect(modelsResponse.status).toBe(200);
     expect(modelsResponse.body.currentModel).toMatchObject({
-      id: 'auto-gemini-2.5',
-      label: 'Auto (Gemini 2.5)',
+      id: 'gemini-3.8-flash',
+      label: 'gemini-3.8-flash',
       known: true,
     });
     expect(modelsResponse.body.sessionPolicy).toBe('per-request');
@@ -373,8 +373,23 @@ describe('Prompt API routes', () => {
         kind: 'pro',
       }),
     );
-    expect(Array.isArray(modelsResponse.body.aliases)).toBe(true);
-    expect(modelsResponse.body.aliases.length).toBeGreaterThan(0);
+    expect(modelsResponse.body.models).toContainEqual(
+      expect.objectContaining({
+        id: 'gemini-4-neon',
+        label: 'Gemini 4 Neon',
+        kind: 'flash',
+        isPreview: false,
+      }),
+    );
+    expect(modelsResponse.body.models).toContainEqual(
+      expect.objectContaining({
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        kind: 'flash',
+        isPreview: false,
+      }),
+    );
+    expect(modelsResponse.body.aliases).toEqual([]);
 
     const carbonUpdateResponse = await request(app)
       .put(PROMPT_API_CURRENT_MODEL_ROUTE)
@@ -400,11 +415,12 @@ describe('Prompt API routes', () => {
 
     const updateResponse = await request(app)
       .put(PROMPT_API_CURRENT_MODEL_ROUTE)
-      .send({ model: 'gemini-2.5-flash' });
+      .send({ model: 'gemini-4-hydrogen' });
     expect(updateResponse.status).toBe(200);
     expect(updateResponse.body.currentModel).toMatchObject({
-      id: 'gemini-2.5-flash',
-      label: 'gemini-2.5-flash',
+      id: 'gemini-4-hydrogen',
+      label: 'Gemini 4 Hydrogen',
+      kind: 'flash',
       known: true,
     });
 
@@ -413,8 +429,9 @@ describe('Prompt API routes', () => {
     );
     expect(currentResponse.status).toBe(200);
     expect(currentResponse.body.currentModel).toMatchObject({
-      id: 'gemini-2.5-flash',
-      label: 'gemini-2.5-flash',
+      id: 'gemini-4-hydrogen',
+      label: 'Gemini 4 Hydrogen',
+      kind: 'flash',
       known: true,
     });
   });
@@ -1922,15 +1939,32 @@ describe('Prompt API routes', () => {
         expect(Array.isArray(res.body.data)).toBe(true);
         expect(res.body.data.length).toBeGreaterThan(0);
         const flashModel = res.body.data.find(
-          (m: { id: string }) => m.id === 'gemini-2.5-flash',
+          (m: { id: string }) => m.id === 'gemini-3.8-flash',
         );
         expect(flashModel).toBeDefined();
         expect(flashModel).toMatchObject({
-          id: 'gemini-2.5-flash',
+          id: 'gemini-3.8-flash',
           object: 'model',
           created: 1700000000,
           owned_by: 'google',
         });
+        expect(
+          res.body.data.find(
+            (m: { id: string }) => m.id === 'gemini-4-hydrogen',
+          ),
+        ).toBeDefined();
+        expect(
+          res.body.data.find((m: { id: string }) => m.id === 'gemini-4-neon'),
+        ).toBeDefined();
+        expect(
+          res.body.data.find((m: { id: string }) => m.id === 'pro'),
+        ).toBeUndefined();
+        expect(
+          res.body.data.find((m: { id: string }) => m.id === 'flash'),
+        ).toBeUndefined();
+        expect(
+          res.body.data.find((m: { id: string }) => m.id === 'flash-lite'),
+        ).toBeUndefined();
       }
     });
 
@@ -1959,10 +1993,10 @@ describe('Prompt API routes', () => {
         '/v1/openai/v1/models',
         '/v1/openai/models',
       ]) {
-        const res = await request(app).get(`${prefix}/gemini-2.5-flash`);
+        const res = await request(app).get(`${prefix}/gemini-3.8-flash`);
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({
-          id: 'gemini-2.5-flash',
+          id: 'gemini-3.8-flash',
           object: 'model',
           created: 1700000000,
           owned_by: 'google',
