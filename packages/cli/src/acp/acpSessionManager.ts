@@ -63,15 +63,31 @@ export class AcpSessionManager {
     this.sessions.clear();
   }
 
-  // [a2a-server-patch] BEGIN: Delete/dispose session to prevent memory leaks
-  deleteSession(sessionId: string): void {
-    const session = this.sessions.get(sessionId);
-    if (session) {
-      void session.dispose();
-      this.sessions.delete(sessionId);
+  async closeSession(
+    params: acp.CloseSessionRequest,
+  ): Promise<acp.CloseSessionResponse> {
+    if (!params?.sessionId) {
+      throw new acp.RequestError(-32602, 'Session ID is required');
     }
+
+    const session = this.sessions.get(params.sessionId);
+    if (!session) {
+      throw new acp.RequestError(
+        -32602,
+        `Session not found: ${params.sessionId}`,
+      );
+    }
+
+    this.sessions.delete(params.sessionId);
+
+    try {
+      await session.dispose();
+    } catch (err) {
+      debugLogger.error(`Error disposing session ${params.sessionId}: ${err}`);
+    }
+
+    return {};
   }
-  // [a2a-server-patch] END: Delete/dispose session
 
   async newSession(
     { cwd, mcpServers }: acp.NewSessionRequest,

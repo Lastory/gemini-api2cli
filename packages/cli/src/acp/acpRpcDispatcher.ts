@@ -90,6 +90,9 @@ export class GeminiAgent {
       },
       agentCapabilities: {
         loadSession: true,
+        sessionCapabilities: {
+          close: {},
+        },
         promptCapabilities: {
           image: true,
           audio: true,
@@ -234,17 +237,9 @@ export class GeminiAgent {
     return session.setModel(params.modelId);
   }
 
-  // [a2a-server-patch] BEGIN: Close/dispose session to prevent memory leaks
-  /**
-   * Close a session (internal method called by a2a-server).
-   * Disposes the session and removes it from the manager.
-   */
   async unstable_closeSession(
     params: acp.CloseSessionRequest,
   ): Promise<acp.CloseSessionResponse> {
-    const { sessionId } = params;
-    this.sessionManager.deleteSession(sessionId);
-    return {};
+    return this.sessionManager.closeSession(params);
   }
-  // [a2a-server-patch] END: Close/dispose session
 }
