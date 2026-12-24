@@ -135,6 +135,22 @@ const VERTEX_AI_SHARED_REQUEST_TYPE_HEADER =
 const VERTEX_AI_US_REP_ENDPOINT = 'https://aiplatform.us.rep.googleapis.com';
 const VERTEX_AI_EU_REP_ENDPOINT = 'https://aiplatform.eu.rep.googleapis.com';
 
+const VERTEX_LOCATION_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+
+/**
+ * Validates that a Vertex AI location string is a single DNS-label-safe region
+ * identifier (for example, `us-central1`, `global`, `us`, `eu`), preventing
+ * URL host or path injection when constructing regional Vertex AI endpoints.
+ */
+export function validateVertexLocation(location: string): string {
+  if (!location || !VERTEX_LOCATION_REGEX.test(location)) {
+    throw new Error(
+      `Invalid GOOGLE_CLOUD_LOCATION "${location}". Must be a valid Vertex AI region identifier (alphanumeric characters and hyphens only, for example, "us-central1" or "global").`,
+    );
+  }
+  return location;
+}
+
 function validateBaseUrl(baseUrl: string): void {
   try {
     new URL(baseUrl);
@@ -217,7 +233,11 @@ export async function createContentGeneratorConfig(
     getEnv('GOOGLE_CLOUD_PROJECT') ||
     getEnv('GOOGLE_CLOUD_PROJECT_ID') ||
     undefined;
-  const googleCloudLocation = getEnv('GOOGLE_CLOUD_LOCATION') || undefined;
+  const rawGoogleCloudLocation = getEnv('GOOGLE_CLOUD_LOCATION');
+  const googleCloudLocation =
+    authType === AuthType.USE_VERTEX_AI && rawGoogleCloudLocation
+      ? validateVertexLocation(rawGoogleCloudLocation)
+      : rawGoogleCloudLocation || undefined;
 
   if (authType === AuthType.USE_GEMINI && geminiApiKey) {
     contentGeneratorConfig.apiKey = geminiApiKey;
@@ -407,6 +427,22 @@ export async function createContentGenerator(
       if (config.authType === AuthType.GATEWAY && config.apiKey === '') {
         headers['x-goog-api-key'] = '';
       }
+      const getEnv = (key: string) =>
+        gcConfig?.env && gcConfig.env[key] !== undefined
+          ? gcConfig.env[key]
+          : process.env[key];
+      const useVertex =
+        config.vertexai ?? config.authType === AuthType.USE_VERTEX_AI;
+      const rawProcessVertexLocation = process.env['GOOGLE_CLOUD_LOCATION'];
+      const rawEffectiveVertexLocation = getEnv('GOOGLE_CLOUD_LOCATION');
+      if (useVertex && rawProcessVertexLocation) {
+        validateVertexLocation(rawProcessVertexLocation);
+      }
+      const vertexLocation =
+        useVertex && rawEffectiveVertexLocation
+          ? validateVertexLocation(rawEffectiveVertexLocation)
+          : rawEffectiveVertexLocation;
+
       let baseUrl = config.baseUrl;
       if (!baseUrl) {
         const envBaseUrl =
@@ -418,16 +454,18 @@ export async function createContentGenerator(
           baseUrl = envBaseUrl;
         } else if (config.authType === AuthType.USE_VERTEX_AI) {
           // [a2a-server-patch] BEGIN: Resolve regional/global Vertex AI baseUrl from location
-          const location =
-            config.location ?? process.env['GOOGLE_CLOUD_LOCATION'];
-          if (location === 'us') {
+          const rawLocation = config.location ?? vertexLocation;
+          const normalizedLocation = rawLocation
+            ? validateVertexLocation(rawLocation).toLowerCase()
+            : undefined;
+          if (normalizedLocation === 'us') {
             baseUrl = VERTEX_AI_US_REP_ENDPOINT;
-          } else if (location === 'eu') {
+          } else if (normalizedLocation === 'eu') {
             baseUrl = VERTEX_AI_EU_REP_ENDPOINT;
-          } else if (location === 'global') {
+          } else if (normalizedLocation === 'global') {
             baseUrl = 'https://aiplatform.googleapis.com';
-          } else if (location) {
-            baseUrl = `https://${location}-aiplatform.googleapis.com`;
+          } else if (normalizedLocation) {
+            baseUrl = `https://${normalizedLocation}-aiplatform.googleapis.com`;
           }
           // [a2a-server-patch] END: Resolve regional/global Vertex AI baseUrl from location
         }
@@ -457,12 +495,6 @@ export async function createContentGenerator(
           ? new HttpProxyAgent(proxyUrl)
           : new HttpsProxyAgent(proxyUrl)
         : undefined;
-      const getEnv = (key: string) =>
-        gcConfig?.env && gcConfig.env[key] !== undefined
-          ? gcConfig.env[key]
-          : process.env[key];
-      const useVertex =
-        config.vertexai ?? config.authType === AuthType.USE_VERTEX_AI;
       const fallbackVertexProject =
         useVertex &&
         !config.apiKey &&
@@ -470,7 +502,10 @@ export async function createContentGenerator(
         getEnv('GOOGLE_CLOUD_PROJECT_ID')
           ? getEnv('GOOGLE_CLOUD_PROJECT_ID')
           : undefined;
-      const vertexLocation = getEnv('GOOGLE_CLOUD_LOCATION');
+      const scopedVertexProject =
+        useVertex && !config.apiKey
+          ? gcConfig?.env?.['GOOGLE_CLOUD_PROJECT'] || fallbackVertexProject
+          : undefined;
       const googleGenAI = new GoogleGenAI({
         apiKey:
           config.authType === AuthType.GATEWAY
@@ -479,12 +514,15 @@ export async function createContentGenerator(
               ? undefined
               : config.apiKey,
         vertexai: useVertex,
-        ...(fallbackVertexProject && {
-          project: fallbackVertexProject,
-          ...(vertexLocation && {
-            location: vertexLocation,
-          }),
+        ...(scopedVertexProject && {
+          project: scopedVertexProject,
         }),
+        ...(useVertex &&
+          !config.apiKey &&
+          (vertexLocation ||
+            gcConfig?.env?.['GOOGLE_CLOUD_LOCATION'] === '') && {
+            location: vertexLocation ? vertexLocation.toLowerCase() : 'global',
+          }),
         httpOptions,
         ...(apiVersionEnv && { apiVersion: apiVersionEnv }),
         // Merge proxy and GDCH endpoint into googleAuthOptions if either exists
